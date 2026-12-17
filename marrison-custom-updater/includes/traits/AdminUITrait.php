@@ -2100,8 +2100,10 @@ JS
 
         $success_count = 0;
         if (is_array($result)) {
-            foreach ($result as $theme_result) {
-                if ($theme_result && !is_wp_error($theme_result)) {
+            foreach ($result as $slug => $theme_result) {
+                $success = $theme_result && !is_wp_error($theme_result);
+                $this->mcu_log_manual_activity('update_theme', $success, ['slug' => $slug]);
+                if ($success) {
                     $success_count++;
                 }
             }
@@ -2176,6 +2178,9 @@ JS
             }
         }
         
+        $this->mcu_log_manual_activity('update_translations', $success_count > 0, [
+            'updated_translations_count' => $success_count,
+        ]);
         $this->mcu_flush_update_caches(['operation' => 'translations_update_ajax']);
         $this->mcu_restore_active_plugin_snapshot($snapshot, ['operation' => 'translations_update_ajax']);
         $this->mcu_release_update_lock($lock);

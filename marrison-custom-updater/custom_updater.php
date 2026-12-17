@@ -3,7 +3,7 @@
  * Plugin Name: WP Master Updater
  * Plugin URI:  https://github.com/marrisonlab/marrison-custom-updater
  * Description: This plugin is used to add a personal repository for updating plugins.
- * Version: 9.8.39
+ * Version: 9.8.41
  * Author: Marrisonlab
  * Author URI:  https://marrisonlab.com
  * Text Domain: marrison-custom-updater
@@ -20,7 +20,7 @@ if (!defined('MCU_PLUGIN_URL')) {
     define('MCU_PLUGIN_URL', plugin_dir_url(__FILE__));
 }
 if (!defined('MCU_PLUGIN_VERSION')) {
-    define('MCU_PLUGIN_VERSION', '9.8.39');
+    define('MCU_PLUGIN_VERSION', '9.8.41');
 }
 
 require_once __DIR__ . '/includes/mcu-client/class-settings.php';
@@ -93,6 +93,8 @@ class MCU_Custom_Updater {
         add_filter('mcu_remote_set_plugin_active', [$this, 'mcu_remote_set_plugin_active'], 10, 2);
         add_filter('mcu_remote_install_plugin', [$this, 'mcu_remote_install_plugin'], 10, 2);
         add_filter('mcu_remote_update_core', [$this, 'mcu_remote_update_core'], 10, 2);
+        add_action('mcu_record_commander_update_activity', [$this, 'mcu_record_commander_update_activity'], 10, 3);
+        add_action('automatic_updates_complete', [$this, 'mcu_record_automatic_self_update']);
         add_filter('mcu_refresh_self_update', [$this, 'mcu_refresh_self_update']);
         
         add_action('admin_post_marrison_download_repo_file', [$this, 'download_repo_file']);
@@ -107,7 +109,7 @@ class MCU_Custom_Updater {
         
         // Cron
         add_filter('cron_schedules', [$this, 'add_custom_cron_intervals']);
-        add_action('marrison_scheduled_update_event', [$this, 'run_scheduled_updates'], 10, 1);
+        add_action('marrison_scheduled_update_event', [$this, 'run_scheduled_updates'], 10, 2);
         
         // Hook per AJAX
         add_action('wp_ajax_marrison_update_plugin_ajax', [$this, 'tracked_admin_update_ajax']);
@@ -373,6 +375,7 @@ class MCU_Custom_Updater {
             // A volte restituisce un array con 'destination_name', etc.
             $is_success = $result && !is_wp_error($result);
             $formatted_results[$slug] = $is_success;
+            $this->mcu_log_manual_activity('update_plugin', $is_success, ['file' => $file]);
             
             if ($is_success) {
                 $success_count++;
@@ -619,6 +622,9 @@ class MCU_Custom_Updater {
             $this->mcu_flush_update_caches(['operation' => 'official_plugin_update', 'file' => $file]);
             $this->mcu_restore_active_plugin_snapshot($snapshot, ['operation' => 'official_plugin_update', 'file' => $file]);
             $this->mcu_release_update_lock($lock);
+            $this->mcu_log_manual_activity('update_plugin', true, [
+                'file' => $file, 'current_version' => $current_version, 'new_version' => $new_version,
+            ]);
             $this->mcu_send_admin_update_json(true, __('Plugin updated', 'marrison-custom-updater'));
         }
     }

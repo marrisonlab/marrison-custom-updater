@@ -50,6 +50,8 @@ trait MCU_Update_Operations_Trait {
                     ? ['success' => true, 'already_current' => true, 'updated_core_version' => (string) $GLOBALS['wp_version'], 'message' => 'Core WordPress gia aggiornato.']
                     : ['success' => false, 'error_code' => 'core_update_not_found', 'message' => 'Nessun aggiornamento stabile WordPress verificabile.'];
             }
+            // REST requests may not have loaded the admin checksum helpers used by Core_Upgrader.
+            if (!function_exists('get_core_checksums')) require_once ABSPATH . 'wp-admin/includes/update.php';
             $skin = new Automatic_Upgrader_Skin();
             $upgrader = new Core_Upgrader($skin);
             $result = $upgrader->upgrade($offer, ['attempt_rollback' => true]);
@@ -533,11 +535,62 @@ trait MCU_Update_Operations_Trait {
         return $value;
     }
 
+    public function mcu_record_commander_update_activity($operation, $parameters, $result) {
+        $item = $result['plugin'] ?? $result['theme'] ?? [];
+        $success = !empty($result['success']);
+        $error_code = $result['error_code'] ?? '';
+        $skipped = $error_code === 'no_package' || ($success && (
+            !empty($result['already_current']) || !empty($result['skipped'])
+            || ($operation === 'update_translations' && ($result['updated_translations_count'] ?? null) === 0)
+        ));
+        $this->mcu_log_event($success || $skipped ? 'info' : 'error', 'update_activity_finished', [
+            'source' => 'commander',
+            'operation' => $operation,
+            'status' => $skipped ? 'skipped' : ($success ? 'completed' : 'failed'),
+            'job_id' => $result['job_id'] ?? '',
+            'step' => max(1, (int) ($parameters['step'] ?? 1)),
+            'file' => $item['file'] ?? $parameters['plugin_file'] ?? '',
+            'slug' => $item['slug'] ?? $parameters['slug'] ?? '',
+            'current_version' => $item['old_version'] ?? $parameters['current_version'] ?? '',
+            'new_version' => $item['new_version'] ?? $result['updated_core_version'] ?? $parameters['new_version'] ?? '',
+            'installed_version' => $item['installed_version'] ?? $result['updated_core_version'] ?? '',
+            'updated_translations_count' => $result['updated_translations_count'] ?? null,
+            'error_code' => $error_code,
+        ]);
+    }
+
+    /** WordPress can apply MCU's own update through its background updater. */
+    public function mcu_record_automatic_self_update($results) {
+        foreach ($results['plugin'] ?? [] as $update) {
+            if (($update->item->plugin ?? '') !== plugin_basename(MCU_PLUGIN_FILE)) {
+                continue;
+            }
+            $success = !empty($update->result) && !is_wp_error($update->result);
+            $this->mcu_log_event($success ? 'info' : 'error', 'update_activity_finished', [
+                'source' => 'mcu_scheduled',
+                'operation' => 'update_plugin',
+                'status' => $success ? 'completed' : 'failed',
+                'slug' => 'marrison-custom-updater',
+                'current_version' => MCU_PLUGIN_VERSION,
+                'new_version' => $update->item->new_version ?? '',
+            ]);
+        }
+    }
+
+    private function mcu_log_manual_activity($operation, $success, array $details = []) {
+        $this->mcu_log_event($success ? 'info' : 'error', 'update_activity_finished', [
+            'source' => 'mcu_manual',
+            'operation' => $operation,
+            'status' => $success ? 'completed' : 'failed',
+        ] + $details);
+    }
+
     private function mcu_log_event($level, $event, $context = []) {
         $this->mcu_cleanup_update_logs();
 
         $entry = [
             'time'       => current_time('mysql'),
+            'timestamp'  => time(),
             'level'      => $level,
             'event'      => $event,
             'run_id'     => $this->mcu_get_update_run_id(),
@@ -1151,6 +1204,13 @@ trait MCU_Update_Operations_Trait {
             );
         }
 
+        if (in_array(current_filter(), [
+            'admin_post_marrison_update_plugin', 'admin_post_marrison_bulk_update',
+            'wp_ajax_marrison_update_plugin_ajax', 'wp_ajax_marrison_bulk_update_ajax',
+            'wp_ajax_marrison_update_private_theme_ajax', 'wp_ajax_marrison_bulk_update_private_themes_ajax',
+        ], true)) {
+            $context['source'] = 'mcu_manual';
+        }
         $already_locked = $this->mcu_has_local_update_lock();
         $token = $this->mcu_acquire_update_lock($operation, $context);
         if (is_wp_error($token)) {
@@ -1424,10 +1484,10 @@ trait MCU_Update_Operations_Trait {
         return substr((string) $slug, 0, 180);
     }
 
-    private function perform_update($slug) {
+    private function perform_update($slug, array $activity = []) {
         $slug = $this->mcu_safe_private_update_slug($slug);
 
-        return $this->mcu_run_update_guard('private_plugin_update', ['slug' => $slug], function() use ($slug) {
+        return $this->mcu_run_update_guard('private_plugin_update', ['slug' => $slug] + $activity, function() use ($slug) {
         global $wp_filesystem;
         require_once ABSPATH . 'wp-admin/includes/file.php';
         WP_Filesystem();

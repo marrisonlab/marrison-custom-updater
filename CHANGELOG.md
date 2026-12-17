@@ -1,3 +1,13 @@
+## [9.8.41] - 2026-12-11
+
+- Aggiunta l'azione firmata di sola lettura `update_activity` per il report JSON della singola riga sito in Commander.
+- Registrati gli esiti degli aggiornamenti avviati da Commander, degli aggiornamenti manuali da MCU e delle esecuzioni schedulate, con data, componente e versioni quando disponibili.
+- Il report usa i log mensili conservati e indica eventuali limiti di copertura o di lettura.
+
+## [9.8.40] - 2026-12-09
+
+- Corretto l'aggiornamento remoto del core WordPress da Commander. MCU carica le funzioni di verifica dei checksum prima di eseguire l'aggiornamento tramite REST.
+
 ## [9.8.39] - 2026-11-05
 
 - Comando autenticato set_plugin_active per attivazione/disattivazione plugin installati, con lock e fingerprint.

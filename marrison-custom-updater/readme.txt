@@ -5,7 +5,7 @@ Tags: updater, plugin-updates, custom repository, auto update
 Requires at least: 6.0
 Tested up to: 6.9.1
 Requires PHP: 7.4
-Stable tag: 9.8.39
+Stable tag: 9.8.41
 License: GPL-3.0+
 License URI: https://www.gnu.org/licenses/gpl-3.0.txt
 
@@ -13,6 +13,15 @@ Note: il backup completo dei file usa il formato tar.gz e richiede l'estensione 
 
 
 == Description ==
+
+MCU 9.8.41 fornisce a Commander lo storico degli aggiornamenti per sito.
+In Maintenance, apri la scheda Report aggiornamenti nei dettagli della riga,
+scegli le due date incluse e scarica il JSON. Il report comprende le attività
+avviate da Commander e quelle manuali o schedulate da MCU. Lo storico passato
+dipende dai log conservati sul sito.
+
+MCU 9.8.40 corregge il caricamento delle funzioni di verifica dei checksum
+durante l'aggiornamento remoto del core WordPress da Commander.
 
 MCU 9.8.39 espone il comando firmato set_plugin_active per attivare e
 disattivare plugin installati da Commander, con verifica identita e stato,
@@ -91,6 +100,14 @@ i dati nel database. Eseguire Verifica connessione in Commander dopo l'aggiornam
 3.  Configura gli URL dei repository privati per plugin e temi nelle impostazioni di Marrison Commander.
 
 == Changelog ==
+
+= 9.8.41 =
+* Aggiunta la lettura autenticata dello storico aggiornamenti per sito da Commander.
+* Registrati gli esiti degli aggiornamenti diretti, manuali e schedulati.
+* Segnalati i limiti di copertura dei log nel report JSON.
+
+= 9.8.40 =
+* Caricamento delle funzioni di verifica dei checksum durante gli aggiornamenti remoti del core WordPress.
 
 = 9.8.39 =
 * Attivazione e disattivazione remota dei plugin installati tramite Commander.

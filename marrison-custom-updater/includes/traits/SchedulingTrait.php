@@ -674,7 +674,7 @@ trait MCU_Scheduling_Trait {
         }
     }
 
-    public function run_scheduled_updates($source = '') {
+    public function run_scheduled_updates($source = '', $job_id = '') {
         if (!\MarrisonCustomUpdater\MaintenanceClient\Settings::repository_config_managed()) {
             \MarrisonCustomUpdater\MaintenanceClient\Plugin::stop_scheduled_activity();
             return;
@@ -702,7 +702,7 @@ trait MCU_Scheduling_Trait {
         $failed_updates = [];
         $skipped_updates = [];
 
-        register_shutdown_function(function() use (&$mcu_shutdown_completed, &$mcu_update_lock, &$mcu_update_snapshot, $mcu_shutdown_source) {
+        register_shutdown_function(function() use (&$mcu_shutdown_completed, &$mcu_update_lock, &$mcu_update_snapshot, $mcu_shutdown_source, $job_id) {
             if ($mcu_shutdown_completed) {
                 return;
             }
@@ -711,6 +711,7 @@ trait MCU_Scheduling_Trait {
             $this->mcu_close_interrupted_cron_log($message, [
                 'source' => $mcu_shutdown_source,
                 'context' => 'shutdown',
+                'job_id' => $job_id,
             ]);
 
             if (!empty($mcu_update_lock) && !is_wp_error($mcu_update_lock)) {
@@ -819,7 +820,12 @@ trait MCU_Scheduling_Trait {
                         $old_version = $p_data['Version'];
                     }
 
-                    $result = $this->perform_update($u['slug']);
+                    $result = $this->perform_update($u['slug'], [
+                        'source' => $source === 'master' ? 'commander_cron' : 'mcu_scheduled',
+                        'job_id' => $job_id,
+                        'current_version' => $old_version,
+                        'new_version' => $u['version'],
+                    ]);
                     if ($result === true) {
                         $updated_plugins[] = [
                             'name'        => $u['name'],
@@ -909,7 +915,17 @@ trait MCU_Scheduling_Trait {
                             $res = isset($results[$file]) ? $results[$file] : false;
                             $info = $plugin_info_map[$file];
 
-                            if ($res === true || (is_array($res) && !is_wp_error($res))) {
+                            $success = $res === true || (is_array($res) && !is_wp_error($res));
+                            $this->mcu_log_event($success ? 'info' : 'error', 'update_activity_finished', [
+                                'source' => $source === 'master' ? 'commander_cron' : 'mcu_scheduled',
+                                'operation' => 'update_plugin',
+                                'job_id' => $job_id,
+                                'status' => $success ? 'completed' : 'failed',
+                                'file' => $file,
+                                'current_version' => $info['old_version'],
+                                'new_version' => $info['new_version'],
+                            ]);
+                            if ($success) {
                                 $updated_plugins[] = [
                                     'name'        => $info['name'],
                                     'old_version' => $info['old_version'],
@@ -977,7 +993,17 @@ trait MCU_Scheduling_Trait {
                             $res = isset($result[$slug]) ? $result[$slug] : false;
                             $info = $theme_info_map[$slug];
 
-                            if ($res === true || (is_array($res) && !is_wp_error($res))) {
+                            $success = $res === true || (is_array($res) && !is_wp_error($res));
+                            $this->mcu_log_event($success ? 'info' : 'error', 'update_activity_finished', [
+                                'source' => $source === 'master' ? 'commander_cron' : 'mcu_scheduled',
+                                'operation' => 'update_theme',
+                                'job_id' => $job_id,
+                                'status' => $success ? 'completed' : 'failed',
+                                'slug' => $slug,
+                                'current_version' => $info['old_version'],
+                                'new_version' => $info['new_version'],
+                            ]);
+                            if ($success) {
                                 $updated_themes[] = [
                                     'name'        => $info['name'],
                                     'old_version' => $info['old_version'],
@@ -1014,13 +1040,19 @@ trait MCU_Scheduling_Trait {
                 if (!empty($translations)) {
                     $lang_upgrader = new Language_Pack_Upgrader($skin);
                     $result = $lang_upgrader->bulk_upgrade($translations);
-                    if ($result && !is_wp_error($result)) {
-                        $count = 0;
+                    if (is_array($result)) {
                         foreach ($result as $r) {
-                            if ($r && !is_wp_error($r)) $count++;
+                            if ($r && !is_wp_error($r)) $updated_translations++;
                         }
-                        $updated_translations = $count;
                     }
+                    $translations_complete = $updated_translations === count($translations);
+                    $this->mcu_log_event($translations_complete ? 'info' : 'error', 'update_activity_finished', [
+                        'source' => $source === 'master' ? 'commander_cron' : 'mcu_scheduled',
+                        'operation' => 'update_translations',
+                        'status' => $translations_complete ? 'completed' : 'failed',
+                        'job_id' => $job_id,
+                        'updated_translations_count' => $updated_translations,
+                    ]);
                 }
                 $this->mcu_touch_update_lock(['operation' => 'scheduled_updates', 'stage' => 'translations_update_finished']);
             }
@@ -1447,8 +1479,15 @@ trait MCU_Scheduling_Trait {
                 $this->mcu_flush_update_caches(['operation' => 'scheduled_updates']);
                 $this->mcu_restore_active_plugin_snapshot($mcu_update_snapshot, ['operation' => 'scheduled_updates']);
                 $this->mcu_release_update_lock($mcu_update_lock);
-                $this->mcu_log_event('info', 'scheduled_updates_finished', ['status' => $log_entry['status'] ?? 'unknown']);
             }
+            $this->mcu_log_event('info', 'scheduled_updates_finished', [
+                'source' => $source ?: 'cron',
+                'status' => $log_entry['status'] ?? 'unknown',
+                'job_id' => $job_id,
+            ] + array_intersect_key($log_entry, array_flip([
+                'updated_plugins_count', 'updated_themes_count', 'updated_translations_count',
+                'failed_updates_count', 'skipped_updates_count',
+            ])));
             $this->mcu_reschedule_calendar_update_if_needed($source);
             $this->mcu_ensure_automatic_update_event_scheduled([
                 'source' => $source ?: 'cron',

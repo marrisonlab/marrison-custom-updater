@@ -1,6 +1,25 @@
 # Marrison Custom Updater
 
-[![Latest Version](https://img.shields.io/badge/version-9.8.39-blue.svg)](https://github.com/marrisonlab/marrison-custom-updater)
+[![Latest Version](https://img.shields.io/badge/version-9.8.41-blue.svg)](https://github.com/marrisonlab/marrison-custom-updater)
+
+## Report aggiornamenti per sito (9.8.41)
+
+In **Commander → Maintenance**, apri i dettagli della riga del sito, seleziona
+**Report aggiornamenti** e scegli le date iniziale e finale, entrambe incluse.
+Il JSON comprende gli esiti avviati da Commander, anche via cron, e quelli
+manuali o schedulati da MCU.
+
+Per leggere lo storico remoto servono la funzione di report in Commander
+e MCU 9.8.41 sul sito. MCU legge i log mensili conservati su richiesta firmata.
+Le attività precedenti sono disponibili nei limiti dei dati registrati nei log,
+che hanno una conservazione predefinita di sei mesi.
+
+## Aggiornamento remoto del core WordPress (9.8.40)
+
+Durante un aggiornamento del core richiesto da Commander, MCU carica le
+funzioni di verifica dei checksum necessarie a WordPress quando la richiesta
+REST arriva senza i file amministrativi già caricati. La verifica locale
+si esegue con `php tests/core-update-regression.php`.
 
 ## Installazione privata da Commander (9.8.35)
 

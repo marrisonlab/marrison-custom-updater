@@ -9,7 +9,7 @@ namespace MarrisonCustomUpdater\MaintenanceClient {
 namespace {
     use MarrisonCustomUpdater\MaintenanceClient\Actions_Controller;
     use MarrisonCustomUpdater\MaintenanceClient\Settings;
-    define('ABSPATH', __DIR__ . '/missing-wordpress/');
+    define('ABSPATH', __DIR__ . '/fixtures/core-update/');
     define('WPINC', 'wp-includes');
     $options = []; $upgrades = []; $checks = 0; $mode = ''; $result = '6.9.2'; $allowed = true;
     $wp_version = '6.9.0';
@@ -24,6 +24,7 @@ namespace {
     class Core_Upgrader {
         public function __construct($skin) {}
         public function upgrade($offer, $args) {
+            get_core_checksums($GLOBALS['wp_version'], 'en_US');
             $GLOBALS['upgrades'][] = [$offer, $args];
             echo 'upgrader output must not corrupt JSON';
             if ($GLOBALS['mode'] === 'throw') throw new \RuntimeException('private exception details');
@@ -50,6 +51,11 @@ namespace {
     function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
     function update_option($key, $value, $autoload = null) { $GLOBALS['options'][$key] = $value; }
     function get_transient($key) { return false; }
+    function do_action($hook, ...$args) {
+        if ($hook === 'mcu_record_commander_update_activity') {
+            $GLOBALS['activity'] = $args;
+        }
+    }
     function apply_filters($hook, $value, ...$args) {
         return $hook === 'mcu_remote_update_core' ? $GLOBALS['runner']->mcu_remote_update_core($value, ...$args) : $value;
     }
@@ -74,6 +80,8 @@ namespace {
     ob_start(); $response = dispatch(); $output = ob_get_clean();
     check($response['success'] && $response['operation'] === 'update_core', 'Core runs through the actual operation registry and dispatcher');
     check($response['data']['updated_core_version'] === '6.9.2', 'Successful upgrader version is returned');
+    check(($activity[0] ?? '') === 'update_core' && ($activity[2]['updated_core_version'] ?? '') === '6.9.2',
+        'The report receives the installed core version, not the caller-supplied version');
     check($upgrades[0][0] === $offers[1], 'Newest stable WordPress-resolved offer is used, ignoring caller URL/version');
     check($upgrades[0][1] === ['attempt_rollback' => true], 'Native rollback remains enabled');
     check($output === '' && !$runner->locked && $runner->releases === 1, 'Output is buffered and lock is released');

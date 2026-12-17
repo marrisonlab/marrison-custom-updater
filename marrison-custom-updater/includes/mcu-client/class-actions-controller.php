@@ -80,6 +80,19 @@ final class Actions_Controller {
 			);
 		}
 
+		// Read-only export uses the same signed transport without syncing configuration.
+		if ( 'update_activity' === $request->get_param( 'operation' ) ) {
+			if ( ! Settings::repository_config_managed() ) {
+				return rest_ensure_response( self::operation_error( $site_id, 'update_activity', 'read', 'client_not_authorized', 'Client MCU non autorizzato.', $start ) );
+			}
+			require_once MCU_PLUGIN_DIR . 'includes/mcu-client/class-update-activity.php';
+			$data = Update_Activity::read( $request->get_param( 'parameters' ) );
+			if ( null === $data ) {
+				return rest_ensure_response( self::operation_error( $site_id, 'update_activity', 'read', 'invalid_period', 'Intervallo non valido.', $start ) );
+			}
+			return rest_ensure_response( array( 'success' => true, 'operation' => 'update_activity', 'data' => $data ) );
+		}
+
 		Plugin::enforce_repository_access();
 
 		$operation = sanitize_key( (string) $request->get_param( 'operation' ) );
@@ -235,6 +248,10 @@ final class Actions_Controller {
 				'success' => false,
 				'message' => __( 'Unsupported operation.', 'marrison-custom-updater' ),
 			);
+		}
+
+		if ( in_array( $operation, array( 'update_plugin', 'update_theme', 'update_core', 'update_translations' ), true ) ) {
+			do_action( 'mcu_record_commander_update_activity', $operation, $parameters, $payload );
 		}
 
 		if ( empty( $payload['success'] ) ) {
@@ -1455,7 +1472,7 @@ final class Actions_Controller {
 		$repository_ready = self::prepare_repository_metadata_for_update();
 
 		try {
-			do_action( 'marrison_scheduled_update_event', 'master' );
+			do_action( 'marrison_scheduled_update_event', 'master', $job_id );
 			$last_log = get_option( 'marrison_last_cron_log', array() );
 			$log_status = is_array( $last_log ) && isset( $last_log['status'] ) ? sanitize_key( (string) $last_log['status'] ) : '';
 			$outcome    = self::resolve_queued_update_outcome(
